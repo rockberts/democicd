@@ -1,111 +1,160 @@
-# Fabric: dummy notebook DEV to PROD with GitHub Actions
+# Native Fabric Git: DEV -> approved PR -> PROD
 
-Minimal proof of **generic delegated permission**, not SPN-only authentication.
+The user edits notebooks in Fabric and commits through **Source control**.
+There are no local scripts, device-code logins, temporary user-token renewals,
+or notebook-ID inputs in the end-user demonstration.
 
 ```text
-Local user sign-in + dedicated Entra application
-  -> short-lived delegated access token in GitHub Secrets
-  -> manually triggered GitHub Actions
-  -> get DEV notebook definition
-  -> create/update the dummy PROD notebook
-  -> get PROD definition and compare notebook cell SHA-256
+DEMO_CICD_DEV <-> GitHub DEV /fabric
+                       |
+              validation + bot opens PR
+                       |
+              human review + approval
+                       |
+                   merge into PROD
+                       |
+             GitHub Actions + Entra OIDC
+                       |
+           Fabric native Update from Git
+                       |
+DEMO_CICD_PROD <-> GitHub PROD /fabric
 ```
 
-Only the Fabric delegated permission **`Item.ReadWrite.All`** is requested.
-No `Notebook.*` or `Workspace.*` delegated permission is used by the workflow.
-MSAL also requests `openid`, a standard identity-protocol scope, not an
-additional Fabric resource permission. `offline_access` is explicitly excluded.
+**Approval alone does not deploy.** Merging the approved PR produces the PROD
+push that triggers deployment. The bot never approves or merges its own PR.
 
-## What this proves (and what it does not)
+## End-user demonstration
 
-- The three Notebook REST operations accept `Item.ReadWrite.All`.
-- Calls execute **on behalf of the signed-in user** through the registered app.
-- The app has an enterprise application/service principal, but this workflow
-  does **not** authenticate with client credentials or an app-only OIDC token.
-- Workspace/item permissions still apply to the user. Get/update definition
-  requires read/write; creating a notebook requires workspace Contributor.
-- `Item.ReadWrite.All` does not bypass those permissions or grant access to
-  every tenant item; it covers items the signed-in user is authorized to access.
-- Initial application/workspace creation is a separate administrator setup
-  step, **not** an operation authorized by this one item-level permission.
-- Source/destination IDs are configured directly. Listing notebooks or
-  workspaces would require additional Workspace delegated scopes.
-- No notebook is executed. No Spark session starts, and no data is moved.
+1. In Fabric open `DEMO_CICD_DEV` -> `DemoCICD_DummyNotebook`.
+2. Change a harmless message, save, and return to the workspace.
+3. Open **Source control -> Changes**, select the notebook, enter a commit
+   message and choose **Commit**. The connected branch is `DEV`, folder `/fabric`.
+4. Open GitHub **Actions -> Propose native Fabric promotion**. Tests and native
+   definition checks run; the bot opens or reuses a `DEV -> PROD` pull request.
+5. In **Pull requests**, review the actual notebook diff. As `rockberts`,
+   **Review changes -> Approve**, then **Merge pull request**.
+6. Open **Actions -> Deploy PROD through native Fabric Git**.
+7. Its summary must report `service-principal-oidc`, `updated-from-git`
+   (or `already-synced`), `verified: true`, and the approved PROD commit.
+8. Reopen the notebook in `DEMO_CICD_PROD`; the message must match the change.
 
-## Initial setup
+The notebook is not executed and Spark is not started. Do not edit PROD
+directly: uncommitted workspace changes or conflicts deliberately stop the job.
+If a new DEV commit appears before approval, the existing PR updates and stale
+approval is dismissed.
 
-1. Create two otherwise empty Fabric-capacity-backed workspaces: `DEMO_CICD_DEV`
-   and `DEMO_CICD_PROD`. Use an existing active capacity.
-2. Import `notebooks/dummy.ipynb` into DEV as `DemoCICD_DummyNotebook`.
-3. Register a single-tenant **public client** application, enable public client
-   flows, and add only Power BI Service / delegated `Item.ReadWrite.All`.
-   Do not create a client secret or assign the SPN workspace roles for this
-   delegated demonstration. The signed-in user needs workspace/item access.
-4. Configure these GitHub Actions repository variables:
+## One-time administrator setup
 
-   | Variable | Value |
-   | --- | --- |
-   | `FABRIC_CLIENT_ID` | Dedicated app's application/client ID |
-   | `FABRIC_TENANT_ID` | Demo tenant ID |
-   | `DEV_WORKSPACE_ID` | Dummy DEV workspace ID |
-   | `PROD_WORKSPACE_ID` | Dummy PROD workspace ID |
-   | `DEV_NOTEBOOK_ID` | Dummy DEV notebook ID |
+This is platform configuration, not an activity end users repeat per release.
 
-5. Authenticate **locally**, never in public workflow logs:
+### Git and repository
 
-   ```powershell
-   python -m pip install -r requirements-auth.txt
-   python scripts\authorize.py --tenant-id <tenant-id> --client-id <client-id> --repo rockberts/democicd
-   ```
+- Create branches `DEV` and `PROD`.
+- Connect the two Fabric workspaces to the same repository and folder `/fabric`,
+  each to its corresponding branch. Only a workspace Admin connects/initializes.
+- Use a repository-scoped GitHub fine-grained PAT with Contents read/write,
+  stored **directly in a Fabric GitHub source-control connection**. It is not
+  committed, printed, or stored in an Actions secret.
+- GitHub requires enabling **Allow GitHub Actions to create and approve pull
+  requests** for the bot to create PRs. The workflow only creates PRs; actual
+  approval remains human.
+- Protect `PROD`: require a PR, one approving review, dismissal of stale
+  approvals, and the `Validate native Fabric promotion` check; enforce the
+  rule for administrators too. Do not allow force pushes or deletion.
+- Initial baseline import may require confirming the alignment of the existing
+  dummy's logical ID with Git. Do not silently delete and recreate resources.
 
-   Complete Microsoft's sign-in/consent. The helper sends only the short-lived
-   access token directly to `gh secret set` through stdin, as
-   `FABRIC_DELEGATED_TOKEN`. It saves no token file, refresh token or persistent
-   MSAL cache. Your local `gh` account needs repository administration rights.
+### Entra / Fabric runtime identity
 
-## Run the demo
+- Use a **dedicated app-only service principal**, not the earlier delegated app.
+- Federated credential issuer: `https://token.actions.githubusercontent.com`.
+- Subject: `repo:rockberts/democicd:ref:refs/heads:PROD`.
+- Audience: `api://AzureADTokenExchange`.
+- No Entra client secret or delegated Fabric token is used.
+- Give the SPN **Contributor only on PROD**, plus **User** on the repository's
+  Fabric GitHub connection. It does not need a DEV workspace role.
+- The appropriate Fabric tenant setting must allow this SPN to call Fabric
+  APIs. Any tenant-policy change needs explicit administrator approval.
+- Configure Git credentials for the SPN itself: credentials are per principal
+  and workspace, not inherited from the administrator who connected Git.
 
-1. Open **Actions -> Promote dummy notebook DEV to PROD -> Run workflow**.
-2. First run: leave `prod_notebook_id` empty. PROD receives a new dummy notebook.
-3. The run summary reports the target notebook ID, cell hash, exact generic
-   Fabric permission, and verification outcome. It never prints a bearer token.
-4. Subsequent runs: paste that **same dummy notebook ID** into the input to
-   update it. An empty input tries creation again and fails if the name exists.
-5. Reauthorize locally when the token expires. No unattended renewal is claimed.
-6. Remove `FABRIC_DELEGATED_TOKEN` from repository secrets after the demonstration.
+OIDC authenticates Actions to **Fabric**. The separate PAT stored in Fabric
+authenticates native Fabric Git to **GitHub**. OIDC does not remove that
+provider credential or its rotation requirement.
 
-The workflow refuses a DEV notebook whose cells differ from the committed dummy
-fixture, to avoid accidentally promoting unrelated content. Update the reviewed
-fixture too if deliberately changing the dummy notebook. Outputs are removed,
-and the DEV `.platform` identity is not copied. Verification compares cell types
-and source text, not service-generated metadata or execution outputs.
+### Repository variables
 
-For production unattended CI/CD, use an app-only SPN/OIDC design with appropriate
-Fabric permissions instead; delegated scopes are not that authorization model.
+| Variable | Purpose |
+| --- | --- |
+| `FABRIC_OIDC_CLIENT_ID` | Dedicated app-only application/client ID |
+| `FABRIC_OIDC_PRINCIPAL_ID` | Its service-principal object ID |
+| `FABRIC_TENANT_ID` | Fabric tenant |
+| `PROD_WORKSPACE_ID` | Native Git-connected destination workspace |
+| `FABRIC_GIT_CONNECTION_ID` | Repository-scoped Fabric source-control connection |
+| `NATIVE_GIT_READY` | Set to `true` only after baseline setup and checks |
 
-## Missing token troubleshooting
+During bootstrap, the administrator can dispatch the PROD workflow with
+`configure_only: true`. It configures the SPN's Git credentials, checks its
+connection/status, and **does not deploy**. Normal user releases need no dispatch.
 
-GitHub supplies an empty string when the `FABRIC_DELEGATED_TOKEN` secret is
-absent. The workflow stops before calling Fabric and asks for local
-reauthorization. A previous Microsoft sign-in does not restore a deleted secret.
+## What Actions actually runs
 
-Run `scripts\authorize.py` again as described above and wait for
-`Temporary token saved securely to GitHub Secrets.` before triggering Actions.
-The helper's local GitHub session must have repository administration rights.
-Keep the secret during your demonstration, reauthorize when the token expires,
-and delete the secret only when you have finished testing.
+- `native-open-pr.yml`: validate DEV, then create/reuse a PR as the bot.
+- `native-deploy-prod.yml`: on PROD push, authenticate with `azure/login`
+  using OIDC and call `scripts/sync_workspace_from_git.py`.
+- The internal script verifies the native Git repository, branch and folder;
+  configures the SPN's own Git credentials; reads status; calls
+  `POST /workspaces/{id}/git/updateFromGit`; waits for completion; then verifies
+  `workspaceHead == approved commit` and a clean Git status.
+- It refuses a different/newer remote commit, workspace drift, conflicts,
+  deletions, or non-Notebook items. It does not copy notebook definitions itself.
+- `validate_git_items.py` checks native `.platform` metadata and content files.
+  Notebook source code is not executed by validation.
 
-## Official Microsoft documentation
+The runner executes automation internally; **the end user never runs these
+scripts**. This uses native Git integration, not Fabric Deployment Pipelines.
 
-- [Generic scopes and the delegated-only restriction](https://learn.microsoft.com/en-us/rest/api/fabric/articles/scopes)
-- [Get Notebook Definition: permissions and supported identities](https://learn.microsoft.com/en-us/rest/api/fabric/notebook/items/get-notebook-definition)
-- [Create Notebook: permissions and supported identities](https://learn.microsoft.com/en-us/rest/api/fabric/notebook/items/create-notebook)
-- [Update Notebook Definition: permissions and supported identities](https://learn.microsoft.com/en-us/rest/api/fabric/notebook/items/update-notebook-definition)
-- [List Notebooks: Workspace scopes, intentionally not used](https://learn.microsoft.com/en-us/rest/api/fabric/notebook/items/list-notebooks)
-- [OAuth device authorization grant](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-device-code)
+## Permissions: do not confuse delegated scopes with app-only
 
-## Local checks
+This design intentionally replaces the earlier generic delegated-scope proof.
+`Item.ReadWrite.All` does not authorize native Git operations. Microsoft's
+`Workspace.GitUpdate.All` listing is a **delegated** requirement for
+`Update from Git`; it is not an application permission to assign to an app-only
+token. SPN access is governed by API identity support, Fabric tenant settings,
+workspace roles and connection permissions.
+
+The older `promote_notebook.py` and `authorize.py` files remain as historical
+implementation/reference and are not called by either native workflow.
+The old manual workflow has been retired. No `FABRIC_DELEGATED_TOKEN` secret
+is used by this architecture.
+
+## Troubleshooting
+
+| Failure | Check |
+| --- | --- |
+| Bot cannot create PR | Repository Actions PR setting and job `pull-requests: write` |
+| Cannot approve own PR | The PR must be authored by the bot; use the human reviewer |
+| OIDC login denied | Tenant/client, exact PROD subject, issuer and audience |
+| Fabric 403 | SPN tenant allowance, PROD Contributor and connection User |
+| Git credentials not configured | Configure this SPN's credentials, not just the user's |
+| Provider authentication failed | PAT validity, repository scope and connection permission |
+| Uncommitted PROD changes | Review/resolve workspace drift; the workflow will not overwrite it |
+| Commit mismatch | Run the latest approved PROD workflow; do not deploy another SHA silently |
+
+## Official documentation
+
+- [Fabric Git automation, including GitHub PAT and SPN credentials](https://learn.microsoft.com/en-us/fabric/cicd/git-integration/git-automation)
+- [Native Git setup and GitHub PAT requirements](https://learn.microsoft.com/en-us/fabric/cicd/git-integration/git-get-started)
+- [Update from Git: role, scopes and supported identities](https://learn.microsoft.com/en-us/rest/api/fabric/core/git/update-from-git)
+- [Update My Git Credentials: per-principal configuration](https://learn.microsoft.com/en-us/rest/api/fabric/core/git/update-my-git-credentials)
+- [Connection role assignments](https://learn.microsoft.com/en-us/rest/api/fabric/core/connections/add-connection-role-assignment)
+- [GitHub Actions OIDC with Entra](https://learn.microsoft.com/en-us/azure/developer/github/connect-from-azure-openid-connect)
+- [Logical ID alignment](https://learn.microsoft.com/en-us/fabric/cicd/git-integration/logical-id-conflict-resolution)
+- [GitHub protected branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)
+
+## Maintainer checks
 
 ```powershell
 python -m unittest discover -s tests -v
+python scripts\validate_git_items.py
 ```

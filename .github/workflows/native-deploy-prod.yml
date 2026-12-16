@@ -1,0 +1,61 @@
+name: Deploy PROD through native Fabric Git
+
+on:
+  push:
+    branches: [PROD]
+  workflow_dispatch:
+    inputs:
+      configure_only:
+        description: "Admin bootstrap: configure SPN Git credentials and inspect status; do not deploy"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-fabric-prod
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy PROD from Git
+    if: vars.NATIVE_GIT_READY == 'true' || (github.event_name == 'workflow_dispatch' && inputs.configure_only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      FABRIC_OIDC_CLIENT_ID: ${{ vars.FABRIC_OIDC_CLIENT_ID }}
+      FABRIC_OIDC_PRINCIPAL_ID: ${{ vars.FABRIC_OIDC_PRINCIPAL_ID }}
+      FABRIC_TENANT_ID: ${{ vars.FABRIC_TENANT_ID }}
+      PROD_WORKSPACE_ID: ${{ vars.PROD_WORKSPACE_ID }}
+      FABRIC_GIT_CONNECTION_ID: ${{ vars.FABRIC_GIT_CONNECTION_ID }}
+      NATIVE_GIT_READY: ${{ vars.NATIVE_GIT_READY }}
+      CONFIGURE_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.configure_only }}
+    steps:
+      - name: Checkout approved PROD commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Validate code and native notebook definitions
+        run: |
+          python3 -m unittest discover -s tests -v
+          python3 scripts/validate_git_items.py
+      - name: Sign in as service principal using GitHub OIDC
+        uses: azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6 # v2
+        with:
+          client-id: ${{ vars.FABRIC_OIDC_CLIENT_ID }}
+          tenant-id: ${{ vars.FABRIC_TENANT_ID }}
+          allow-no-subscriptions: true
+      - name: Synchronize native Fabric Git connection
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$CONFIGURE_ONLY" = "true" ]; then
+            python3 scripts/sync_workspace_from_git.py --configure-only
+          else
+            python3 scripts/sync_workspace_from_git.py
+          fi

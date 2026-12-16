@@ -1,0 +1,56 @@
+name: Propose native Fabric promotion
+
+on:
+  push:
+    branches: [DEV]
+    paths:
+      - 'fabric/**'
+      - 'scripts/**'
+      - 'tests/**'
+      - '.github/workflows/native-*.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-fabric-proposal
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate native Fabric promotion
+    runs-on: ubuntu-latest
+    env:
+      NATIVE_GIT_READY: ${{ vars.NATIVE_GIT_READY }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s tests -v
+      - run: python3 scripts/validate_git_items.py
+  propose:
+    name: Open PR for human review
+    needs: validate
+    if: vars.NATIVE_GIT_READY == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Create or reuse DEV to PROD pull request
+        shell: bash
+        run: |
+          set -euo pipefail
+          existing="$(gh pr list --base PROD --head DEV --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$existing" ]; then
+            echo "Existing promotion PR: #$existing"
+          elif [ "$(gh api "repos/$GH_REPO/compare/PROD...DEV" --jq '[.files[] | select(.filename | startswith("fabric/"))] | length')" -eq 0 ]; then
+            echo "No Fabric definition changes to propose."
+          else
+            gh pr create --base PROD --head DEV \
+              --title "Promote Fabric notebooks: DEV to PROD" \
+              --body "Native Fabric definitions committed from DEV. A human must review, approve and merge this PR. Merging triggers app-only OIDC synchronization of the PROD workspace. This bot does not approve or merge."
+          fi

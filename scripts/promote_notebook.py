@@ -20,6 +20,11 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 def inspect_token(token, client_id, tenant_id, now=None):
     """Inspect claims for demo evidence; Fabric verifies the token signature."""
+    if not token.strip():
+        raise ValueError(
+            "FABRIC_DELEGATED_TOKEN is missing or empty. Run scripts\\authorize.py locally "
+            "and wait for 'Temporary token saved securely to GitHub Secrets.' before running this workflow."
+        )
     try:
         encoded = token.split(".")[1]
         claims = json.loads(base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4)))
@@ -147,7 +152,7 @@ def main():
     parser.add_argument("--target-notebook-id", default=os.environ.get("PROD_NOTEBOOK_ID", ""))
     args = parser.parse_args()
     target = str(UUID(args.target_notebook_id)) if args.target_notebook_id else ""
-    token = os.environ["FABRIC_DELEGATED_TOKEN"]
+    token = os.environ.get("FABRIC_DELEGATED_TOKEN", "")
     evidence = inspect_token(token, os.environ["FABRIC_CLIENT_ID"], os.environ["FABRIC_TENANT_ID"])
     dev, prod, notebook = [
         str(UUID(os.environ[key]))

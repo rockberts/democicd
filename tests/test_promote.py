@@ -1,13 +1,14 @@
 import base64
 import copy
 import json
+import os
 from pathlib import Path
 import sys
 import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
-from promote_notebook import FabricClient, cell_hash, definition_for, inspect_token, promote
+from promote_notebook import FabricClient, cell_hash, definition_for, inspect_token, main, promote
 
 
 NOTEBOOK = "11111111-1111-4111-8111-111111111111"
@@ -32,6 +33,18 @@ class PromotionTests(unittest.TestCase):
         for scopes in ("Item.ReadWrite.All", "openid Item.ReadWrite.All"):
             self.assertEqual(inspect_token(token(scp=scopes), CLIENT, TENANT, now=1000)["authentication"],
                              "user-delegated")
+
+    def test_missing_or_blank_secret_fails_with_reauthorization_instructions_before_api_calls(self):
+        for value in (None, "", " \r\n"):
+            environment = {"FABRIC_CLIENT_ID": CLIENT, "FABRIC_TENANT_ID": TENANT}
+            if value is not None:
+                environment["FABRIC_DELEGATED_TOKEN"] = value
+            with self.subTest(value=value), patch.dict(os.environ, environment, clear=True), \
+                    patch.object(sys, "argv", ["promote_notebook.py"]), \
+                    patch("promote_notebook.FabricClient") as client:
+                with self.assertRaisesRegex(ValueError, r"FABRIC_DELEGATED_TOKEN.*authorize"):
+                    main()
+                client.assert_not_called()
 
     def test_rejects_app_only_specific_scopes_wrong_app_and_expiry(self):
         for change in ({"scp": ""}, {"scp": "Item.ReadWrite.All Notebook.ReadWrite.All"},

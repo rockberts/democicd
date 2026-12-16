@@ -83,6 +83,18 @@ and source text, not service-generated metadata or execution outputs.
 For production unattended CI/CD, use an app-only SPN/OIDC design with appropriate
 Fabric permissions instead; delegated scopes are not that authorization model.
 
+## Missing token troubleshooting
+
+GitHub supplies an empty string when the `FABRIC_DELEGATED_TOKEN` secret is
+absent. The workflow stops before calling Fabric and asks for local
+reauthorization. A previous Microsoft sign-in does not restore a deleted secret.
+
+Run `scripts\authorize.py` again as described above and wait for
+`Temporary token saved securely to GitHub Secrets.` before triggering Actions.
+The helper's local GitHub session must have repository administration rights.
+Keep the secret during your demonstration, reauthorize when the token expires,
+and delete the secret only when you have finished testing.
+
 ## Official Microsoft documentation
 
 - [Generic scopes and the delegated-only restriction](https://learn.microsoft.com/en-us/rest/api/fabric/articles/scopes)

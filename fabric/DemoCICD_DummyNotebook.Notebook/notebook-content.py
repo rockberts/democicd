@@ -1,5 +1,12 @@
 # Fabric notebook source
 
+# METADATA ********************
+
+# META {
+# META   "kernel_info": {
+# META     "name": "synapse_pyspark"
+# META   }
+# META }
 
 # MARKDOWN ********************
 
@@ -8,6 +15,13 @@
 
 # CELL ********************
 
-message = "DEMO_CICD_DUMMY"
+message = "DEMO_CICD_DUMMY2"
 print(message, 2 + 2)
 
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }

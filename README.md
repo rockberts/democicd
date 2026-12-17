@@ -68,7 +68,8 @@ This is platform configuration, not an activity end users repeat per release.
 
 - Use a **dedicated app-only service principal**, not the earlier delegated app.
 - Federated credential issuer: `https://token.actions.githubusercontent.com`.
-- Subject: `repo:rockberts/democicd:ref:refs/heads:PROD`.
+- Use the exact subject emitted by the repository. This demo uses immutable
+  IDs: `repo:rockberts@10236235/democicd@1499437111:ref:refs/heads/PROD`.
 - Audience: `api://AzureADTokenExchange`.
 - No Entra client secret or delegated Fabric token is used.
 - Give the SPN **Contributor only on PROD**, plus **User** on the repository's
@@ -149,6 +150,7 @@ is used by this architecture.
 - [Update My Git Credentials: per-principal configuration](https://learn.microsoft.com/en-us/rest/api/fabric/core/git/update-my-git-credentials)
 - [Connection role assignments](https://learn.microsoft.com/en-us/rest/api/fabric/core/connections/add-connection-role-assignment)
 - [GitHub Actions OIDC with Entra](https://learn.microsoft.com/en-us/azure/developer/github/connect-from-azure-openid-connect)
+- [GitHub OIDC subject formats and immutable IDs](https://docs.github.com/en/actions/reference/security/oidc)
 - [Logical ID alignment](https://learn.microsoft.com/en-us/fabric/cicd/git-integration/logical-id-conflict-resolution)
 - [GitHub protected branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)
 

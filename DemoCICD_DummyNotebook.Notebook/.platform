@@ -1,0 +1,12 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "Notebook",
+    "displayName": "DemoCICD_DummyNotebook",
+    "description": "Synthetic CI/CD notebook; no data sources; never executed."
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "dd82adaa-0388-a684-4f46-9b48bcce01f8"
+  }
+}

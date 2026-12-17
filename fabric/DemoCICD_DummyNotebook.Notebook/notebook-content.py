@@ -15,7 +15,7 @@
 
 # CELL ********************
 
-message = "DEMO_CICD_DUMMY2"
+message = "DEMO_CICD_DUMMY3"
 print(message, 2 + 2)
 
 

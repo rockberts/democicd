@@ -15,7 +15,7 @@
 
 # CELL ********************
 
-message = "DEMO_CICD_DUMMY3"
+message = "DEMO_CICD_DUMMY4"
 print(message, 2 + 2)
 
 
@@ -25,3 +25,6 @@ print(message, 2 + 2)
 # META   "language": "python",
 # META   "language_group": "synapse_pyspark"
 # META }
+
+# MARKDOWN ********************
+

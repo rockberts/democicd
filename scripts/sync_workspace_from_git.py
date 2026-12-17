@@ -57,7 +57,7 @@ def check_status(status, expected_commit):
         if change.get("remoteChange") == "Deleted":
             raise ValueError("Item deletion is outside this notebook promotion demo")
         if change.get("remoteChange") not in (None, "None") and \
-                change["itemMetadata"]["itemType"] != "Notebook":
+                change["itemMetadata"]["itemType"] not in ("Notebook", "SynapseNotebook"):
             raise ValueError("Only Notebook items may be deployed by this demonstration")
 
 

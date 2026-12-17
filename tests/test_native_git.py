@@ -43,6 +43,14 @@ class NativeGitTests(unittest.TestCase):
         })
         self.assertFalse(any("getDefinition" in call.args[1] for call in client.call.call_args_list))
 
+    def test_native_status_accepts_backend_synapse_notebook_type(self):
+        pending = copy.deepcopy(PENDING)
+        pending["changes"][0]["workspaceChange"] = None
+        pending["changes"][0]["itemMetadata"]["itemType"] = "SynapseNotebook"
+        client = Mock()
+        client.call.side_effect = [CONNECTION, None, pending, None, CLEAN]
+        self.assertTrue(sync_workspace(client, ID, ID, NEW)["verified"])
+
     def test_noop_and_one_time_credential_configuration_do_not_deploy(self):
         for configure, responses, expected in [
             (False, [CONNECTION, None, CLEAN, CLEAN], "already-synced"),

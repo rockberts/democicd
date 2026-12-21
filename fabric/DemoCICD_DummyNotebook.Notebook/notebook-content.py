@@ -15,8 +15,8 @@
 
 # CELL ********************
 
-message = "DEMO_CICD_DUMMY5"
-print(message, 2 + 2)
+message = "DEMO_CICD_DUMMY7"
+print(message, 2 + 3)
 
 
 # METADATA ********************
